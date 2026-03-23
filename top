@@ -1,0 +1,160 @@
+library IEEE;
+use IEEE.STD_LOGIC_1164.ALL;
+use IEEE.NUMERIC_STD.ALL;
+
+entity top is
+    port (
+        clk : in std_logic;
+        rst : in std_logic;
+        p1_up_sw : in std_logic;
+        p1_down_sw : in std_logic;
+        p2_up_sw : in std_logic;
+        p2_down_sw : in std_logic;
+        Hsync : out std_logic;
+        Vsync : out std_logic;
+        vgaRed : out std_logic_vector (3 downto 0);
+        vgaGreen : out std_logic_vector (3 downto 0);
+        vgaBlue : out std_logic_vector (3 downto 0)
+    ); 
+end top;
+
+architecture Behavioral of top is
+
+-- Paddle Dimension 
+	constant PADDLE_WIDTH  : integer := 10;
+	constant PADDLE_HEIGHT : integer := 60;
+
+-- Ball Dimension
+	constant BALL_SIZE : integer := 4;
+
+-- Timing Constants
+    constant SCREEN_X_START : integer := 144;
+	constant SCREEN_X_END	: integer := 784;
+    constant SCREEN_Y_START : integer := 35;
+	constant SCREEN_Y_END	: integer := 515;
+	constant MARGIN : integer := 20;
+	constant DIVISOR : integer := 4;
+	
+-- Paddle Reset Corrdinates
+	constant p1_x : integer := SCREEN_X_START + MARGIN;
+	constant p2_x : integer := SCREEN_X_END - MARGIN - PADDLE_WIDTH;	
+
+-- Player 1 Signals
+    signal p1_on : std_logic;
+    signal p1_y : std_logic_vector(9 downto 0);
+
+-- Player 2 Signals
+    signal p2_on   : std_logic;
+    signal p2_y: std_logic_vector(9 downto 0);
+	
+-- Ball Signals
+	signal ball_on_reg : std_logic;
+	
+-- Component Signals
+    signal clk_out_wire : std_logic;
+	signal red_reg, green_reg, blue_reg : std_logic_vector (3 downto 0) := x"0";
+	signal h_count_reg, v_count_reg : std_logic_vector (9 downto 0) := (others => '0');
+	signal Hsync_reg, Vsync_reg : std_logic;
+
+begin
+
+	vgaRed <= red_reg;
+	vgaGreen <= green_reg;
+	vgaBlue <= blue_reg;
+	Hsync <= Hsync_reg;
+	Vsync <= Vsync_reg;
+	
+	UUT_CLOCK_DIVIDER : entity work.clock_divider 
+									generic map (DIVISOR => DIVISOR)
+									port map (
+										clk_in => clk,
+										rst => rst,
+										clk_out => clk_out_wire
+										);
+						
+						
+	UUT_SYNC_GENERATOR : entity work.sync_generator 
+									Port map (
+										clk_in => clk_out_wire,
+										rst => rst,
+										h_count => h_count_reg,
+										v_count => v_count_reg,
+										Hsync => Hsync_reg,
+										Vsync => Vsync_reg
+										);
+	UUT_PLAYER1_PADDLE : entity work.paddle_control
+									generic map (pad_x => p1_x)
+									Port map (
+										clk_vga => Vsync_reg,
+										rst => rst,
+										h_count => h_count_reg,
+										v_count => v_count_reg,
+										up_sw => p1_up_sw,
+										down_sw => p1_down_sw,
+										pad_y => p1_y,
+										paddle_on => p1_on
+										);
+
+	UUT_PLAYER2_PADDLE : entity work.paddle_control
+									generic map (pad_x => p2_x)
+									Port map (
+										clk_vga => Vsync_reg,
+										rst => rst,
+										h_count => h_count_reg,
+										v_count => v_count_reg,
+										up_sw => p2_up_sw,
+										down_sw => p2_down_sw,
+										pad_y => p2_y,
+										paddle_on => p2_on
+										);
+										
+	UUT_BALL_CONTROL : entity work.ball_control
+									generic map (
+										PADDLE_WIDTH => PADDLE_WIDTH,
+										PADDLE_HEIGHT => PADDLE_HEIGHT,
+										BALL_SIZE => BALL_SIZE,
+										SCREEN_X_START => SCREEN_X_START,
+										SCREEN_X_END => SCREEN_X_END,
+										SCREEN_Y_START => SCREEN_Y_START,
+										SCREEN_Y_END => SCREEN_Y_END
+										)
+									Port map (
+										clk_in => Vsync_reg,
+										rst => rst,
+										p1_x => std_logic_vector(to_unsigned(p1_x, 10)),
+										p2_x => std_logic_vector(to_unsigned(p2_x, 10)),
+										p1_y => p1_y,
+										p2_y => p2_y,
+										h_count => h_count_reg,
+										v_count => v_count_reg,
+										ball_on => ball_on_reg
+									);
+										
+	-- Horizontal: 144 to 783 (Length = 640)
+    -- Vertical: 35 to 514 (Length = 480)
+	-- Draw the image
+	DRAW_PROC : process (h_count_reg, v_count_reg, p1_on, p2_on, ball_on_reg)
+		variable h_value : integer;
+		variable v_value : integer;
+		begin
+			h_value := to_integer(Unsigned(h_count_reg));
+			v_value := to_integer(Unsigned(v_count_reg));
+			
+			-- Define Active Video area
+			if h_value > SCREEN_X_START - 1 and h_value < SCREEN_X_END and v_value > SCREEN_Y_START - 1 and v_value < SCREEN_Y_END then
+				if p1_on = '1' or p2_on = '1' then
+					red_reg   <= x"F"; green_reg <= x"F"; blue_reg <= x"F"; -- White Paddles
+				elsif ball_on_reg = '1' then
+					red_reg   <= x"F"; green_reg <= x"0"; blue_reg <= x"0"; -- Red Ball
+				else
+					red_reg   <= x"0"; green_reg <= x"0"; blue_reg <= x"0"; -- BLACK Background
+				end if;
+			else
+			-- Blacnking area
+				red_reg <= x"0";
+				green_reg <= x"0";
+				blue_reg <= x"0";
+			end if;	
+	end process;
+	
+end Behavioral;

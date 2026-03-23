@@ -1,0 +1,64 @@
+library IEEE;
+use IEEE.STD_LOGIC_1164.ALL;
+use IEEE.NUMERIC_STD.ALL;
+
+entity paddle_control is
+    generic (pad_x : integer := 177); -- 144 + width + 20 = 177 
+    port (
+        clk_vga : in std_logic;
+        rst : in std_logic;
+        h_count : in std_logic_vector (9 downto 0);
+        v_count : in std_logic_vector (9 downto 0);
+        up_sw : in std_logic;
+        down_sw : in std_logic;
+        pad_y : out std_logic_vector (9 downto 0);
+        paddle_on : out std_logic
+    );
+end paddle_control;
+
+architecture pad_con of paddle_control is
+
+    constant PADDLE_WIDTH  : integer := 10;
+    constant PADDLE_HIEGHT : integer := 60;
+
+    signal h_count_reg : Unsigned (9 downto 0);
+    signal v_count_reg : Unsigned (9 downto 0);
+    signal pad_y_reg : Unsigned (9 downto 0) := to_unsigned(210, 10); -- 240 - (PADDLE_HIEGHT/ 2) ;
+
+begin
+    h_count_reg <= Unsigned(h_count);
+    v_count_reg <= Unsigned(v_count);
+
+
+    PADDLE_PROC: process(clk_vga, rst)
+        begin
+            if rst = '1' then
+                pad_y_reg <= to_unsigned(210, 10);-- center 240, 240 - PADDLE_HIEGHT/2 
+            elsif rising_edge(clk_vga) then
+                if up_sw = '1' then
+                    if pad_y_reg > 35 then
+                        pad_y_reg <= pad_y_reg - 2; -- Speed: 2 pixels/frame
+                    else
+                        pad_y_reg <= pad_y_reg;
+                    end if;
+                end if;
+                
+                if down_sw = '1' then
+                    if pad_y_reg < 515 - PADDLE_HIEGHT then
+                        pad_y_reg <= pad_y_reg + 2; -- Speed: 2 pixels/frame
+                    else
+                        pad_y_reg <= pad_y_reg;
+                    end if;
+                end if;
+            end if;
+    end process;
+
+    pad_y <= std_logic_vector (pad_y_reg);
+
+    paddle_on <= '1' when (unsigned(h_count) >= pad_x and 
+                        unsigned(h_count) <= pad_x + PADDLE_WIDTH) and
+                        (unsigned(v_count) >= pad_y_reg and 
+                        unsigned(v_count) <= pad_y_reg + PADDLE_HIEGHT)
+                else '0';
+
+end pad_con;

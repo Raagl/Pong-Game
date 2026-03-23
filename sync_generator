@@ -1,0 +1,61 @@
+library IEEE;
+use IEEE.STD_LOGIC_1164.ALL;
+use IEEE.NUMERIC_STD.ALL;
+
+entity sync_generator is
+    port (
+        clk_in : in std_logic;
+        rst : in std_logic;
+        h_count : out std_logic_vector (9 downto 0);
+        v_count : out std_logic_vector (9 downto 0);
+        Hsync : out std_logic;
+        Vsync : out std_logic
+    );
+end sync_generator;
+
+architecture syc_gen of sync_generator is
+
+    signal h_count_reg : Unsigned(9 downto 0) := (others => '0'); -- count to 800, 2^10 = 1024
+    signal v_count_reg : Unsigned(9 downto 0) := (others => '0'); -- count to 525
+    signal v_count_enable : std_logic;
+
+begin
+
+	h_counter_PROC : process(clk_in, rst)
+		begin
+			if rst = '1' then
+				h_count_reg <= (others => '0');
+			elsif rising_edge(clk_in) then
+				if h_count_reg = 799 then
+					h_count_reg <= (others => '0');
+					v_count_enable <= '1';
+				else
+					h_count_reg <= h_count_reg + 1;
+					v_count_enable <= '0';
+				end if;
+			end if;
+	end process;
+	
+	v_counter_PROC : process(clk_in, rst)
+		begin
+			if rst = '1' then
+				v_count_reg <= (others => '0');
+			elsif rising_edge(clk_in) then
+				if v_count_enable = '1' then
+					if v_count_reg = 524 then
+						v_count_reg <= (others => '0');
+					else
+						v_count_reg <= v_count_reg + 1;
+					end if;
+				end if;
+			end if;
+	end process;
+	
+	
+	-- Sync pulse	
+	Hsync <= '1' when (h_count_reg < 96) else '0';
+	Vsync <= '1' when (v_count_reg < 2) else '0';
+	
+	h_count <= std_logic_vector(h_count_reg);
+	v_count <= std_logic_vector(v_count_reg);
+end syc_gen;
